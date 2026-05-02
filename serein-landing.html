@@ -1,0 +1,1135 @@
+<!--
+IMPLEMENTATION NOTES
+
+Decision that wasn't obvious:
+The reference screenshot was not provided, so the hero's right-panel "layered composition" was
+inferred from the assignment description — a dark studio widget (course player chrome + progress)
+stacked above a 2×2 gradient card grid. GSAP (loaded via CDN) is used purely as an animation
+library, not a UI library — all layout and structure is CSS-only; GSAP is progressive enhancement.
+
+What I'd do differently with more time:
+Full mobile-first responsive design with a proper hamburger nav, touch-scrollable Pathways tabs,
+ARIA roles for the step list and progress indicator, and a focus-visible audit for keyboard users.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Serein — Better Learning. Stronger Teams. Smarter Workplaces.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<style>
+/* ── Custom Properties ─────────────────────────────── */
+:root {
+  --violet:       #6B4EFF;
+  --violet-dark:  #4B2EE0;
+  --violet-dim:   rgba(107,78,255,0.12);
+  --cream:        #FAF8F4;
+  --warm-white:   #FFFFFF;
+  --near-black:   #0C0A14;
+  --charcoal:     #1A1714;
+  --amber:        #F5A742;
+  --muted:        #8B8898;
+  --nav-h:        72px;
+  --ease-expo:    cubic-bezier(0.16,1,0.3,1);
+}
+
+/* ── Reset ─────────────────────────────────────────── */
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+html { scroll-behavior:smooth; }
+body {
+  font-family:'Poppins',sans-serif;
+  background:var(--cream);
+  color:var(--charcoal);
+  overflow-x:hidden;
+  cursor:none;
+}
+img { max-width:100%; display:block; }
+a   { text-decoration:none; color:inherit; }
+button { font-family:inherit; cursor:none; border:none; background:none; }
+ul { list-style:none; }
+
+/* ── Cursor ────────────────────────────────────────── */
+.cursor {
+  position:fixed; width:10px; height:10px;
+  background:var(--violet); border-radius:50%;
+  pointer-events:none; z-index:9999;
+  transform:translate(-50%,-50%);
+  transition:width .22s var(--ease-expo), height .22s var(--ease-expo), background .22s;
+  will-change:left,top;
+}
+.cursor.big {
+  width:42px; height:42px;
+  background:rgba(107,78,255,0.14);
+  border:1.5px solid var(--violet);
+}
+.cursor-ring {
+  position:fixed; width:34px; height:34px;
+  border:1px solid rgba(107,78,255,0.28);
+  border-radius:50%; pointer-events:none;
+  z-index:9998; transform:translate(-50%,-50%);
+  will-change:left,top;
+}
+
+/* ── Container ─────────────────────────────────────── */
+.wrap { width:min(1280px,92vw); margin-inline:auto; }
+
+/* ── Shared Section Atoms ──────────────────────────── */
+.eyebrow {
+  display:inline-flex; align-items:center; gap:.55rem;
+  font-size:.68rem; font-weight:600;
+  letter-spacing:.11em; text-transform:uppercase;
+  color:var(--violet); margin-bottom:1rem;
+}
+.eyebrow::before {
+  content:''; width:18px; height:2px; background:var(--violet);
+}
+.sec-title {
+  font-size:clamp(2rem,3.5vw,3.2rem);
+  font-weight:800; line-height:1.1;
+  letter-spacing:-.03em; color:var(--charcoal);
+  margin-bottom:1rem;
+}
+.sec-sub {
+  font-size:clamp(.875rem,1.2vw,1.05rem);
+  font-weight:300; color:var(--muted);
+  line-height:1.7; max-width:52ch;
+}
+.sec-head { margin-bottom:3.5rem; }
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   NAV
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+nav {
+  position:fixed; inset:0 0 auto 0;
+  height:var(--nav-h); z-index:100;
+  background:rgba(250,248,244,.75);
+  backdrop-filter:blur(22px) saturate(180%);
+  -webkit-backdrop-filter:blur(22px) saturate(180%);
+  border-bottom:1px solid rgba(107,78,255,.08);
+}
+.nav-inner {
+  height:100%; display:flex;
+  align-items:center; gap:1.5rem;
+}
+.nav-logo img { height:26px; width:auto; }
+.nav-links {
+  display:flex; gap:.15rem; margin-left:auto;
+}
+.nav-links a {
+  display:flex; align-items:center; gap:.3rem;
+  font-size:.845rem; font-weight:500;
+  padding:.5rem .875rem; border-radius:8px;
+  transition:background .18s, color .18s;
+}
+.nav-links a:hover { background:var(--violet-dim); color:var(--violet); }
+.nav-links a svg { opacity:.45; flex-shrink:0; }
+.nav-right {
+  display:flex; align-items:center;
+  gap:.75rem; margin-left:1.25rem;
+}
+.lang-pill {
+  font-size:.78rem; font-weight:500; color:var(--muted);
+  padding:.38rem .7rem; border-radius:8px;
+  border:1px solid rgba(107,78,255,.14);
+  display:flex; align-items:center; gap:.3rem;
+}
+.btn-cta {
+  font-size:.845rem; font-weight:600;
+  color:var(--near-black); background:var(--amber);
+  padding:.58rem 1.35rem; border-radius:10px;
+  transition:background .18s, transform .18s;
+  white-space:nowrap; display:inline-block;
+}
+.btn-cta:hover { background:#e8952e; transform:translateY(-1px); }
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   HERO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.hero {
+  min-height:100vh;
+  padding-top:calc(var(--nav-h) + 3.5rem);
+  padding-bottom:5rem;
+  position:relative; overflow:hidden;
+}
+/* grain */
+.hero::before {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  opacity:.028; z-index:0;
+}
+/* glow blob */
+.hero::after {
+  content:''; position:absolute; pointer-events:none;
+  width:650px; height:650px; border-radius:50%;
+  background:radial-gradient(circle, rgba(107,78,255,.13), transparent 68%);
+  top:-140px; right:-80px; z-index:0;
+}
+.hero-grid {
+  position:relative; z-index:1;
+  display:grid; grid-template-columns:1fr 1fr;
+  gap:4rem; align-items:center;
+}
+
+/* Left */
+.hero-tag {
+  display:inline-flex; align-items:center; gap:.5rem;
+  font-size:.7rem; font-weight:600;
+  letter-spacing:.1em; text-transform:uppercase;
+  color:var(--violet); background:var(--violet-dim);
+  padding:.35rem .9rem; border-radius:100px;
+  margin-bottom:1.5rem;
+}
+.hero-tag::before {
+  content:''; width:6px; height:6px;
+  border-radius:50%; background:var(--violet);
+}
+.hero-headline {
+  font-size:clamp(2.75rem,5vw,5.5rem);
+  font-weight:800; line-height:1.04;
+  letter-spacing:-.035em; color:var(--charcoal);
+  margin-bottom:1.5rem;
+}
+.hero-headline em { font-style:normal; color:var(--violet); }
+.hero-sub {
+  font-size:clamp(.9rem,1.25vw,1.05rem);
+  font-weight:300; line-height:1.72;
+  color:var(--muted); max-width:44ch;
+  margin-bottom:2.5rem;
+}
+.hero-actions {
+  display:flex; align-items:center;
+  gap:1rem; margin-bottom:3.5rem;
+}
+.btn-primary {
+  font-size:.875rem; font-weight:600; color:#fff;
+  background:var(--violet);
+  padding:.8rem 2rem; border-radius:12px;
+  transition:background .2s, transform .2s, box-shadow .2s;
+  box-shadow:0 4px 22px rgba(107,78,255,.35);
+  display:inline-block;
+}
+.btn-primary:hover {
+  background:var(--violet-dark);
+  transform:translateY(-2px);
+  box-shadow:0 8px 32px rgba(107,78,255,.42);
+}
+.btn-ghost {
+  font-size:.875rem; font-weight:500;
+  color:var(--charcoal); display:flex;
+  align-items:center; gap:.45rem;
+  padding:.8rem .5rem;
+  transition:color .18s;
+}
+.btn-ghost:hover { color:var(--violet); }
+.hero-stats { display:flex; gap:2.25rem; align-items:center; }
+.stat-num {
+  font-size:clamp(1.6rem,2.5vw,2.2rem);
+  font-weight:800; color:var(--charcoal);
+  letter-spacing:-.03em; line-height:1;
+}
+.stat-label {
+  font-size:.72rem; font-weight:400;
+  color:var(--muted); margin-top:.3rem;
+  max-width:13ch; line-height:1.45;
+}
+.stat-div {
+  width:1px; height:36px;
+  background:rgba(107,78,255,.15);
+  flex-shrink:0;
+}
+
+/* Right — visual composition */
+.hero-visual { display:flex; flex-direction:column; gap:1.2rem; }
+
+/* Studio widget */
+.studio {
+  background:#13101d;
+  border-radius:20px; overflow:hidden;
+  box-shadow:0 24px 56px rgba(12,10,20,.4), 0 0 0 1px rgba(255,255,255,.06);
+}
+.studio-bar {
+  padding:.875rem 1.25rem;
+  display:flex; align-items:center; gap:.75rem;
+  border-bottom:1px solid rgba(255,255,255,.06);
+}
+.dots { display:flex; gap:.375rem; }
+.dot  { width:10px; height:10px; border-radius:50%; }
+.dot:nth-child(1){ background:#ff5f57; }
+.dot:nth-child(2){ background:#febc2e; }
+.dot:nth-child(3){ background:#28c840; }
+.studio-name {
+  font-size:.72rem; font-weight:500;
+  color:rgba(255,255,255,.38); letter-spacing:.05em;
+  margin-left:.4rem;
+}
+.studio-live {
+  margin-left:auto; font-size:.68rem; font-weight:600;
+  color:rgba(107,78,255,.9);
+  background:rgba(107,78,255,.15);
+  padding:.18rem .6rem; border-radius:100px;
+}
+.studio-body {
+  padding:1.4rem 1.25rem;
+  display:flex; align-items:center; gap:1.1rem;
+}
+.studio-play {
+  width:52px; height:52px; border-radius:50%;
+  background:linear-gradient(135deg,var(--violet),#9B6BFF);
+  display:grid; place-items:center; flex-shrink:0;
+  box-shadow:0 8px 24px rgba(107,78,255,.4);
+}
+.studio-info { flex:1; min-width:0; }
+.studio-course {
+  font-size:.845rem; font-weight:600;
+  color:rgba(255,255,255,.92); margin-bottom:.25rem;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.studio-meta  { font-size:.72rem; color:rgba(255,255,255,.32); }
+.studio-prog  {
+  margin-top:.7rem;
+  display:flex; align-items:center; gap:.7rem;
+}
+.prog-bar {
+  flex:1; height:4px; border-radius:100px;
+  background:rgba(255,255,255,.08); overflow:hidden;
+}
+.prog-fill {
+  height:100%; width:20%;
+  background:linear-gradient(90deg,var(--violet),#9B6BFF);
+  border-radius:100px;
+}
+.prog-pct { font-size:.68rem; font-weight:600; color:rgba(255,255,255,.35); }
+.studio-join { display:flex; align-items:center; gap:.5rem; flex-shrink:0; }
+.s-avatar {
+  width:30px; height:30px; border-radius:50%;
+  background:linear-gradient(135deg,#3ECFCF,#6B4EFF);
+  border:2px solid rgba(255,255,255,.12);
+}
+.s-join-btn {
+  font-size:.72rem; font-weight:600; color:#fff;
+  background:rgba(107,78,255,.75);
+  padding:.3rem .75rem; border-radius:8px;
+  border:1px solid rgba(107,78,255,.4);
+  cursor:none;
+}
+
+/* 2×2 card grid */
+.h-grid {
+  display:grid; grid-template-columns:1fr 1fr; gap:1rem;
+}
+.h-card {
+  border-radius:16px; padding:1.4rem;
+  min-height:130px; display:flex;
+  flex-direction:column; justify-content:space-between;
+  position:relative; overflow:hidden;
+}
+.h-card::after {
+  content:''; position:absolute; inset:0;
+  background:rgba(255,255,255,.05); border-radius:inherit;
+  pointer-events:none;
+}
+.hc-1 { background:linear-gradient(140deg,#6B4EFF,#9B6BFF); }
+.hc-2 { background:linear-gradient(140deg,#0ABFBC,#3E6BFF); }
+.hc-3 { background:linear-gradient(140deg,#F5A742,#FF6060); }
+.hc-4 { background:linear-gradient(140deg,#2D9B6B,#3ECFCF); }
+.h-card-icon { font-size:1.35rem; margin-bottom:.4rem; }
+.h-card-title { font-size:.845rem; font-weight:700; color:rgba(255,255,255,.95); }
+.h-card-sub   { font-size:.68rem;  color:rgba(255,255,255,.55); margin-top:.15rem; }
+.h-card-arr   {
+  align-self:flex-end; width:26px; height:26px;
+  border-radius:50%; background:rgba(255,255,255,.16);
+  display:grid; place-items:center;
+  font-size:.75rem; color:rgba(255,255,255,.8);
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   LOGO TICKER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.ticker {
+  padding:2.25rem 0;
+  background:#fff;
+  border-top:1px solid rgba(107,78,255,.07);
+  border-bottom:1px solid rgba(107,78,255,.07);
+  overflow:hidden;
+}
+.ticker-label {
+  text-align:center;
+  font-size:.67rem; font-weight:600;
+  letter-spacing:.12em; text-transform:uppercase;
+  color:var(--muted); margin-bottom:1.75rem;
+}
+.ticker-track {
+  display:flex; width:max-content;
+  animation:scroll-left 28s linear infinite;
+}
+.ticker-track:hover { animation-play-state:paused; }
+.ticker-set {
+  display:flex; align-items:center;
+  gap:4rem; padding-right:4rem;
+}
+.t-logo {
+  height:26px; width:auto;
+  object-fit:contain; flex-shrink:0;
+  filter:grayscale(1) opacity(.5);
+  transition:filter .3s;
+}
+.t-logo:hover { filter:grayscale(0) opacity(1); }
+@keyframes scroll-left {
+  from { transform:translateX(0); }
+  to   { transform:translateX(-50%); }
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   LEARNING DESIGN CARDS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.learning { padding:clamp(5rem,8vw,8rem) 0; }
+.l-cards {
+  display:grid; grid-template-columns:repeat(4,1fr); gap:1.25rem;
+}
+.lcard {
+  border-radius:22px; padding:2rem 1.75rem;
+  min-height:290px; display:flex;
+  flex-direction:column; justify-content:space-between;
+  position:relative; overflow:hidden;
+  transition:transform .3s var(--ease-expo);
+}
+.lcard:hover { transform:translateY(-7px); }
+.lcard-blob {
+  position:absolute; width:190px; height:190px;
+  border-radius:50%; background:rgba(255,255,255,.07);
+  bottom:-65px; right:-45px; pointer-events:none;
+}
+.lc-1 { background:linear-gradient(148deg,#6B4EFF 0%,#9B6BFF 100%); }
+.lc-2 { background:linear-gradient(148deg,#0ABFBC 0%,#3E6BFF 100%); }
+.lc-3 { background:linear-gradient(148deg,#F5A742 0%,#FF6060 100%); }
+.lc-4 { background:linear-gradient(148deg,#2D9B6B 0%,#3ECFCF 100%); }
+.lcard-ico {
+  width:50px; height:50px; border-radius:14px;
+  background:rgba(255,255,255,.18);
+  display:grid; place-items:center;
+  font-size:1.4rem; margin-bottom:1.2rem;
+}
+.lcard-title {
+  font-size:1.25rem; font-weight:700;
+  color:#fff; margin-bottom:.7rem;
+}
+.lcard-desc {
+  font-size:.8rem; font-weight:300;
+  color:rgba(255,255,255,.72); line-height:1.7; flex:1;
+}
+.lcard-link {
+  display:inline-flex; align-items:center; gap:.4rem;
+  font-size:.78rem; font-weight:600;
+  color:rgba(255,255,255,.9); margin-top:1.5rem;
+  transition:gap .2s;
+}
+.lcard-link:hover { gap:.7rem; }
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   PATHWAYS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.pathways {
+  background:var(--near-black);
+  padding:clamp(5rem,8vw,8rem) 0;
+  position:relative; overflow:hidden;
+}
+/* grid-line texture */
+.pathways::before {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background-image:
+    linear-gradient(rgba(107,78,255,.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(107,78,255,.07) 1px, transparent 1px);
+  background-size:52px 52px;
+}
+/* layered gradient */
+.pathways::after {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(ellipse 65% 55% at 85% 50%, rgba(107,78,255,.14), transparent),
+    radial-gradient(ellipse 45% 55% at 10% 80%, rgba(14,180,180,.08), transparent);
+}
+.pathways-inner { position:relative; z-index:1; }
+.pathways .sec-title { color:#fff; }
+.pathways .eyebrow  { color:rgba(155,107,255,.9); }
+.pathways .eyebrow::before { background:rgba(155,107,255,.9); }
+.pathways .sec-sub  { color:rgba(255,255,255,.38); }
+
+.p-layout {
+  display:grid; grid-template-columns:260px 1fr;
+  gap:2.5rem; margin-top:3rem; align-items:start;
+}
+
+/* Sidebar tabs */
+.p-tabs { display:flex; flex-direction:column; gap:.5rem; }
+.ptab {
+  width:100%; text-align:left;
+  font-size:.845rem; font-weight:500;
+  padding:.95rem 1.2rem; border-radius:12px;
+  color:rgba(255,255,255,.38);
+  display:flex; align-items:center; gap:.75rem;
+  transition:background .2s, color .2s;
+}
+.ptab:hover { background:rgba(255,255,255,.06); color:rgba(255,255,255,.8); }
+.ptab.active { background:rgba(107,78,255,.2); color:#fff; font-weight:600; }
+.ptab-dot {
+  width:8px; height:8px; border-radius:50%;
+  background:rgba(255,255,255,.18); flex-shrink:0;
+}
+.ptab.active .ptab-dot { background:var(--violet); }
+.ptab-num {
+  margin-left:auto; font-size:.68rem;
+  color:rgba(255,255,255,.22);
+}
+.ptab.active .ptab-num { color:rgba(107,78,255,.7); }
+
+/* Frosted panel */
+.p-panel {
+  background:rgba(255,255,255,.05);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:24px; padding:2.5rem;
+  box-shadow:0 24px 60px rgba(0,0,0,.3);
+}
+.panel-top {
+  display:flex; align-items:flex-start;
+  justify-content:space-between; gap:1.5rem;
+  padding-bottom:2rem; margin-bottom:2rem;
+  border-bottom:1px solid rgba(255,255,255,.07);
+}
+.panel-course { font-size:clamp(1rem,1.5vw,1.3rem); font-weight:700; color:#fff; margin-bottom:.35rem; }
+.panel-sub    { font-size:.78rem; color:rgba(255,255,255,.38); font-weight:300; }
+.panel-tags   { display:flex; gap:.5rem; margin-top:.9rem; }
+.ptag {
+  font-size:.66rem; font-weight:600;
+  padding:.22rem .65rem; border-radius:100px;
+  letter-spacing:.04em;
+}
+.ptag-v { background:rgba(107,78,255,.2); color:rgba(155,107,255,.9); }
+.ptag-a { background:rgba(245,167,66,.15); color:rgba(245,167,66,.9); }
+
+/* SVG Progress Circle */
+.prog-wrap { flex-shrink:0; }
+.prog-track { stroke:rgba(255,255,255,.08); }
+.prog-arc {
+  stroke:var(--violet); stroke-linecap:round; fill:none;
+  transform:rotate(-90deg); transform-origin:60px 60px;
+  /* circumference = 2π×52 ≈ 326.73 | 20% → dashoffset = 326.73×.8 = 261.38 */
+  stroke-dasharray:326.73;
+  stroke-dashoffset:261.38;
+}
+.prog-num  { font-family:'Poppins',sans-serif; font-weight:800; fill:#fff; }
+.prog-text { font-family:'Poppins',sans-serif; font-weight:600; fill:rgba(255,255,255,.35); letter-spacing:.05em; }
+
+/* Step list */
+.step-list { display:flex; flex-direction:column; }
+.step {
+  display:flex; align-items:flex-start;
+  gap:1.2rem; padding:1.1rem 0; position:relative;
+}
+.step+.step::before {
+  content:''; position:absolute; top:0; left:0; right:0;
+  height:1px; background:rgba(255,255,255,.06);
+}
+.step-marker {
+  width:32px; height:32px; border-radius:50%;
+  flex-shrink:0; display:grid; place-items:center;
+  font-size:.78rem; font-weight:700; margin-top:.1rem;
+}
+.step-done   .step-marker { background:#22C55E; color:#fff; }
+.step-next   .step-marker {
+  background:rgba(107,78,255,.2); color:#9B6BFF;
+  border:2px solid rgba(107,78,255,.45);
+}
+.step-locked { opacity:.32; pointer-events:none; filter:grayscale(1); }
+.step-locked .step-marker { background:rgba(255,255,255,.08); color:rgba(255,255,255,.35); }
+.step-name {
+  font-size:.875rem; font-weight:600;
+  color:rgba(255,255,255,.88); margin-bottom:.22rem;
+}
+.step-next .step-name { color:#fff; }
+.step-detail { font-size:.74rem; color:rgba(255,255,255,.32); font-weight:300; line-height:1.5; }
+.step-badge {
+  margin-left:auto; font-size:.66rem; font-weight:600;
+  flex-shrink:0; padding:.2rem .6rem; border-radius:100px;
+}
+.badge-done { background:rgba(34,197,94,.15); color:#22C55E; }
+.badge-next { background:rgba(107,78,255,.2);  color:#9B6BFF; }
+.badge-lock { background:rgba(255,255,255,.07); color:rgba(255,255,255,.28); }
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   CONTACT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.contact {
+  padding:clamp(5rem,8vw,8rem) 0;
+  text-align:center;
+}
+.contact .sec-sub  { margin-inline:auto; text-align:center; }
+.contact .sec-head { margin-bottom:2.5rem; }
+.c-form {
+  display:inline-flex; align-items:center;
+  background:#fff;
+  border:1px solid rgba(107,78,255,.16);
+  border-radius:100px;
+  padding:.375rem .375rem .375rem 1.75rem;
+  box-shadow:0 8px 40px rgba(107,78,255,.12);
+  gap:.5rem; width:min(460px,92vw);
+}
+.c-input {
+  border:none; outline:none;
+  font-family:'Poppins',sans-serif;
+  font-size:.845rem; color:var(--charcoal);
+  background:transparent; flex:1; min-width:0;
+}
+.c-input::placeholder { color:var(--muted); }
+.c-btn {
+  font-family:'Poppins',sans-serif;
+  font-size:.845rem; font-weight:600;
+  color:#fff; background:var(--violet);
+  padding:.72rem 1.5rem; border-radius:100px;
+  white-space:nowrap; flex-shrink:0;
+  transition:background .2s, transform .18s;
+}
+.c-btn:hover { background:var(--violet-dark); transform:scale(1.03); }
+.c-note {
+  margin-top:1rem; font-size:.72rem; color:var(--muted);
+}
+.c-note strong { color:var(--violet); font-weight:600; }
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   FOOTER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+footer {
+  background:var(--charcoal);
+  padding:3rem 0 2rem;
+}
+.f-top {
+  display:flex; align-items:center;
+  justify-content:space-between; gap:2rem;
+  padding-bottom:2rem;
+  border-bottom:1px solid rgba(255,255,255,.08);
+  flex-wrap:wrap;
+}
+.f-logo img { height:22px; filter:brightness(0) invert(1) opacity(.85); }
+.f-links {
+  display:flex; gap:.15rem;
+}
+.f-links a {
+  font-size:.8rem; color:rgba(255,255,255,.4);
+  padding:.4rem .8rem; border-radius:8px;
+  transition:color .18s, background .18s;
+}
+.f-links a:hover { color:#fff; background:rgba(255,255,255,.07); }
+.f-contact { font-size:.8rem; color:rgba(255,255,255,.38); text-align:right; }
+.f-contact a { color:rgba(107,78,255,.8); }
+.f-bot {
+  padding-top:1.75rem;
+  display:flex; justify-content:space-between;
+  align-items:center; flex-wrap:wrap; gap:1rem;
+}
+.f-copy { font-size:.72rem; color:rgba(255,255,255,.22); }
+.f-legal { display:flex; gap:1.5rem; }
+.f-legal a {
+  font-size:.72rem; color:rgba(255,255,255,.22);
+  transition:color .18s;
+}
+.f-legal a:hover { color:rgba(255,255,255,.6); }
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   RESPONSIVE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+@media (max-width:1024px) {
+  .nav-links { display:none; }
+  .hero-grid { grid-template-columns:1fr; }
+  .hero-visual { max-width:520px; margin-inline:auto; }
+  .l-cards { grid-template-columns:repeat(2,1fr); }
+  .p-layout { grid-template-columns:1fr; }
+  .p-tabs { flex-direction:row; flex-wrap:wrap; }
+}
+@media (max-width:768px) {
+  .hero-stats { gap:1.25rem; }
+  .l-cards { grid-template-columns:1fr; }
+  .panel-top { flex-direction:column; }
+  .c-form { flex-wrap:wrap; border-radius:16px; padding:1rem; }
+  .c-btn { width:100%; justify-content:center; padding:.85rem; border-radius:12px; }
+  .f-top { flex-direction:column; text-align:center; }
+  .f-contact { text-align:center; }
+  .f-links { flex-wrap:wrap; justify-content:center; }
+}
+@media (max-width:480px) {
+  .h-grid { grid-template-columns:1fr; }
+  .hero-actions { flex-direction:column; align-items:flex-start; }
+  .hero-stats { flex-direction:column; gap:1rem; }
+  .stat-div { display:none; }
+}
+</style>
+</head>
+<body>
+
+<!-- ── Cursor ── -->
+<div class="cursor" id="js-cursor"></div>
+<div class="cursor-ring" id="js-ring"></div>
+
+<!-- ━━━━━━━━━━━━━━━━━ NAV ━━━━━━━━━━━━━━━━━ -->
+<nav>
+  <div class="wrap nav-inner">
+    <div class="nav-logo">
+      <img src="https://serein.inc/wp-content/uploads/2025/03/Logo-Purple-2.webp" alt="Serein">
+    </div>
+    <ul class="nav-links">
+      <li><a href="#">Learning
+        <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4l3.5 3.5L9 4"/></svg>
+      </a></li>
+      <li><a href="#">Solutions
+        <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4l3.5 3.5L9 4"/></svg>
+      </a></li>
+      <li><a href="#">Knowledge hub
+        <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4l3.5 3.5L9 4"/></svg>
+      </a></li>
+      <li><a href="#">About us
+        <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4l3.5 3.5L9 4"/></svg>
+      </a></li>
+    </ul>
+    <div class="nav-right">
+      <div class="lang-pill">EN
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3.5l3 3 3-3"/></svg>
+      </div>
+      <a href="#contact" class="btn-cta">Try us</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ━━━━━━━━━━━━━━━━━ HERO ━━━━━━━━━━━━━━━━━ -->
+<section class="hero" id="hero">
+  <div class="wrap hero-grid">
+
+    <!-- Left: Copy -->
+    <div class="hero-left">
+      <div class="hero-tag" id="h-tag">Learning Reimagined</div>
+      <h1 class="hero-headline" id="h-head">
+        Better learning.<br>
+        <em>Stronger</em> teams.<br>
+        Smarter workplaces.
+      </h1>
+      <p class="hero-sub" id="h-sub">
+        We design engaging learning solutions that help organisations
+        stay compliant, strengthen teamwork, and build future-ready workplaces.
+      </p>
+      <div class="hero-actions" id="h-actions">
+        <a href="#learning" class="btn-primary">Explore</a>
+        <a href="#contact" class="btn-ghost">
+          Get in touch
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+        </a>
+      </div>
+      <div class="hero-stats" id="h-stats">
+        <div>
+          <div class="stat-num" data-target="500" data-suffix="+">500+</div>
+          <div class="stat-label">organisations fully compliant</div>
+        </div>
+        <div class="stat-div"></div>
+        <div>
+          <div class="stat-num" data-target="90" data-suffix="K+">90K+</div>
+          <div class="stat-label">hours of training delivered</div>
+        </div>
+        <div class="stat-div"></div>
+        <div>
+          <div class="stat-num" data-target="115" data-suffix="K+">115K+</div>
+          <div class="stat-label">managers leading with wellbeing</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Visual composition -->
+    <div class="hero-visual" id="h-visual">
+
+      <!-- Studio widget -->
+      <div class="studio">
+        <div class="studio-bar">
+          <div class="dots">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          </div>
+          <span class="studio-name">Serein Studio</span>
+          <span class="studio-live">● Live</span>
+        </div>
+        <div class="studio-body">
+          <div class="studio-play">
+            <svg width="17" height="17" viewBox="0 0 17 17" fill="white"><path d="M4.5 2.5l10 6-10 6V2.5z"/></svg>
+          </div>
+          <div class="studio-info">
+            <div class="studio-course">Introduction to Compliance</div>
+            <div class="studio-meta">Module 1 of 5 &middot; E-Learning</div>
+            <div class="studio-prog">
+              <div class="prog-bar"><div class="prog-fill"></div></div>
+              <span class="prog-pct">20%</span>
+            </div>
+          </div>
+          <div class="studio-join">
+            <div class="s-avatar"></div>
+            <button class="s-join-btn">Join</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2×2 gradient card grid -->
+      <div class="h-grid">
+        <div class="h-card hc-1">
+          <div>
+            <div class="h-card-icon">🛡️</div>
+            <div class="h-card-title">Comply</div>
+            <div class="h-card-sub">Compliance &amp; Policy</div>
+          </div>
+          <div class="h-card-arr">→</div>
+        </div>
+        <div class="h-card hc-2">
+          <div>
+            <div class="h-card-icon">🤝</div>
+            <div class="h-card-title">Foster</div>
+            <div class="h-card-sub">Culture &amp; Teams</div>
+          </div>
+          <div class="h-card-arr">→</div>
+        </div>
+        <div class="h-card hc-3">
+          <div>
+            <div class="h-card-icon">⚡</div>
+            <div class="h-card-title">Ignite</div>
+            <div class="h-card-sub">AI &amp; Innovation</div>
+          </div>
+          <div class="h-card-arr">→</div>
+        </div>
+        <div class="h-card hc-4">
+          <div>
+            <div class="h-card-icon">🔀</div>
+            <div class="h-card-title">Blended</div>
+            <div class="h-card-sub">Mixed Delivery</div>
+          </div>
+          <div class="h-card-arr">→</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ━━━━━━━━━━━━━━━━━ LOGO TICKER ━━━━━━━━━━━━━━━━━ -->
+<div class="ticker">
+  <p class="ticker-label">Trusted by teams worldwide</p>
+  <div class="ticker-track">
+    <div class="ticker-set">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-e1765268637944.webp"   alt="Amazon">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-1-e1765268761665.webp"  alt="Burns McDonnell">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-2-e1765268811489.webp"  alt="Cartier">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-3-e1765361057286.webp"  alt="Coca-Cola">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-4-e1765268846825.webp"  alt="Coursera">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-5-e1765268876633.webp"  alt="Dentsu">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-6-e1765268968175.webp"  alt="EssilorLuxottica">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/04/div-e1765268953215.webp"    alt="HSBC">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/04/div-1-e1765268934914.webp"  alt="Intel">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/08/Group-1707478156-e1765268907657.png" alt="Springer Nature">
+    </div>
+    <!-- Duplicate for seamless loop -->
+    <div class="ticker-set" aria-hidden="true">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-e1765268637944.webp"   alt="">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-1-e1765268761665.webp"  alt="">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-2-e1765268811489.webp"  alt="">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-3-e1765361057286.webp"  alt="">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-4-e1765268846825.webp"  alt="">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-5-e1765268876633.webp"  alt="">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/03/div-6-e1765268968175.webp"  alt="">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/04/div-e1765268953215.webp"    alt="">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/04/div-1-e1765268934914.webp"  alt="">
+      <img class="t-logo" src="https://serein.inc/wp-content/uploads/2025/08/Group-1707478156-e1765268907657.png" alt="">
+    </div>
+  </div>
+</div>
+
+<!-- ━━━━━━━━━━━━━━━━━ LEARNING DESIGN CARDS ━━━━━━━━━━━━━━━━━ -->
+<section class="learning" id="learning">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">What we build</div>
+      <h2 class="sec-title">Designed to<br>move people</h2>
+      <p class="sec-sub">From bespoke e-learning and interactive games to live workshops — we make compliance, collaboration, and AI training actually stick.</p>
+    </div>
+    <div class="l-cards">
+      <div class="lcard lc-1">
+        <div>
+          <div class="lcard-ico">🛡️</div>
+          <div class="lcard-title">Comply</div>
+          <p class="lcard-desc">Meet compliance standards with ease. Audit-ready systems, globally relevant trainings and implementation frameworks built for scale.</p>
+        </div>
+        <a href="#" class="lcard-link">Learn more →</a>
+        <div class="lcard-blob"></div>
+      </div>
+      <div class="lcard lc-2">
+        <div>
+          <div class="lcard-ico">🤝</div>
+          <div class="lcard-title">Foster</div>
+          <p class="lcard-desc">Build a culture defined by flexibility and meaningful opportunities that attract and retain Gen Z talent across every team.</p>
+        </div>
+        <a href="#" class="lcard-link">Learn more →</a>
+        <div class="lcard-blob"></div>
+      </div>
+      <div class="lcard lc-3">
+        <div>
+          <div class="lcard-ico">⚡</div>
+          <div class="lcard-title">Ignite</div>
+          <p class="lcard-desc">Train teams to be AI-ready with ethical practices that help them innovate responsibly and apply technology with confidence.</p>
+        </div>
+        <a href="#" class="lcard-link">Learn more →</a>
+        <div class="lcard-blob"></div>
+      </div>
+      <div class="lcard lc-4">
+        <div>
+          <div class="lcard-ico">🔀</div>
+          <div class="lcard-title">Blended</div>
+          <p class="lcard-desc">Digital courses combined with in-person coaching embed compliance, ethics and AI readiness across every level of your organisation.</p>
+        </div>
+        <a href="#" class="lcard-link">Learn more →</a>
+        <div class="lcard-blob"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ━━━━━━━━━━━━━━━━━ PATHWAYS ━━━━━━━━━━━━━━━━━ -->
+<section class="pathways" id="pathways">
+  <div class="wrap pathways-inner">
+    <div class="sec-head">
+      <div class="eyebrow">How it works</div>
+      <h2 class="sec-title">Your learning<br>pathway</h2>
+      <p class="sec-sub">Structured, scenario-led programs that build skills, ensure compliance, and foster a culture of continuous growth.</p>
+    </div>
+
+    <div class="p-layout">
+
+      <!-- Sidebar tabs -->
+      <div class="p-tabs">
+        <button class="ptab active">
+          <span class="ptab-dot"></span>
+          E-Learning
+          <span class="ptab-num">01</span>
+        </button>
+        <button class="ptab">
+          <span class="ptab-dot"></span>
+          Workshops
+          <span class="ptab-num">02</span>
+        </button>
+        <button class="ptab">
+          <span class="ptab-dot"></span>
+          Blended Learning
+          <span class="ptab-num">03</span>
+        </button>
+        <button class="ptab">
+          <span class="ptab-dot"></span>
+          Compliance Track
+          <span class="ptab-num">04</span>
+        </button>
+      </div>
+
+      <!-- Frosted detail panel -->
+      <div class="p-panel">
+        <div class="panel-top">
+          <div>
+            <h3 class="panel-course">Building Inclusive Workplaces</h3>
+            <p class="panel-sub">Unconscious Bias &amp; Inclusive Leadership</p>
+            <div class="panel-tags">
+              <span class="ptag ptag-v">Compliance</span>
+              <span class="ptag ptag-a">⏱ 45 min</span>
+            </div>
+          </div>
+          <!-- SVG Progress circle -->
+          <div class="prog-wrap">
+            <svg width="120" height="120" viewBox="0 0 120 120" aria-label="20% complete">
+              <circle class="prog-track" cx="60" cy="60" r="52" fill="none" stroke-width="8"/>
+              <circle class="prog-arc"   cx="60" cy="60" r="52" fill="none" stroke-width="8"/>
+              <text class="prog-num"  x="60" y="56" text-anchor="middle" font-size="18">20%</text>
+              <text class="prog-text" x="60" y="72" text-anchor="middle" font-size="9">COMPLETE</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Step list -->
+        <div class="step-list">
+          <!-- Completed -->
+          <div class="step step-done">
+            <div class="step-marker">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M2.5 7l3.5 3.5L11.5 4"/></svg>
+            </div>
+            <div>
+              <div class="step-name">What is inclusion?</div>
+              <div class="step-detail">Core definitions, frameworks, and why it matters at work</div>
+            </div>
+            <span class="step-badge badge-done">Done</span>
+          </div>
+          <!-- Active / Next -->
+          <div class="step step-next">
+            <div class="step-marker">2</div>
+            <div>
+              <div class="step-name">Recognising unconscious bias</div>
+              <div class="step-detail">Scenario-led exercises with interactive decision points</div>
+            </div>
+            <span class="step-badge badge-next">Up next</span>
+          </div>
+          <!-- Locked -->
+          <div class="step step-locked" aria-disabled="true">
+            <div class="step-marker">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="5.5" width="9" height="6.5" rx="1.5"/><path d="M4 5.5V4a2.5 2.5 0 015 0v1.5"/></svg>
+            </div>
+            <div>
+              <div class="step-name">Scenario practice</div>
+              <div class="step-detail">Apply skills in realistic workplace simulations</div>
+            </div>
+            <span class="step-badge badge-lock">Locked</span>
+          </div>
+          <!-- Locked -->
+          <div class="step step-locked" aria-disabled="true">
+            <div class="step-marker">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="5.5" width="9" height="6.5" rx="1.5"/><path d="M4 5.5V4a2.5 2.5 0 015 0v1.5"/></svg>
+            </div>
+            <div>
+              <div class="step-name">Final assessment</div>
+              <div class="step-detail">Complete the assessment to earn your compliance certificate</div>
+            </div>
+            <span class="step-badge badge-lock">Locked</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ━━━━━━━━━━━━━━━━━ CONTACT ━━━━━━━━━━━━━━━━━ -->
+<section class="contact" id="contact">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow" style="justify-content:center;">Get started</div>
+      <h2 class="sec-title">Ready to transform<br>your team's learning?</h2>
+      <p class="sec-sub">Join 500+ organisations building compliant, high-performing teams with Serein.</p>
+    </div>
+    <div style="display:flex;justify-content:center;">
+      <form class="c-form" onsubmit="return false;">
+        <input class="c-input" type="email" placeholder="Enter your work email" aria-label="Work email">
+        <button class="c-btn" type="submit">Get in touch</button>
+      </form>
+    </div>
+    <p class="c-note">No spam. <strong>We'll reach out within one business day.</strong></p>
+  </div>
+</section>
+
+<!-- ━━━━━━━━━━━━━━━━━ FOOTER ━━━━━━━━━━━━━━━━━ -->
+<footer>
+  <div class="wrap">
+    <div class="f-top">
+      <div class="f-logo">
+        <img src="https://serein.inc/wp-content/uploads/2025/03/Logo-Purple-2.webp" alt="Serein">
+      </div>
+      <ul class="f-links">
+        <li><a href="#">Learning</a></li>
+        <li><a href="#">Solutions</a></li>
+        <li><a href="#">Knowledge hub</a></li>
+        <li><a href="#">About us</a></li>
+        <li><a href="#">Careers</a></li>
+      </ul>
+      <div class="f-contact">
+        <a href="mailto:hello@serein.in">hello@serein.in</a><br>
+        <span>+91 89399 36236</span>
+      </div>
+    </div>
+    <div class="f-bot">
+      <p class="f-copy">© 2026 Serein Inc · All Rights Reserved</p>
+      <ul class="f-legal">
+        <li><a href="#">Terms and Conditions</a></li>
+        <li><a href="#">Privacy Policy</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ── Cursor ───────────────────────────────────────── */
+const cur = document.getElementById('js-cursor');
+const ring = document.getElementById('js-ring');
+let mx = 0, my = 0, rx = 0, ry = 0;
+
+document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+cur.style.display = 'block';
+
+(function rafLoop() {
+  cur.style.left = mx + 'px'; cur.style.top = my + 'px';
+  rx += (mx - rx) * 0.13; ry += (my - ry) * 0.13;
+  ring.style.left = rx + 'px'; ring.style.top = ry + 'px';
+  requestAnimationFrame(rafLoop);
+})();
+
+document.querySelectorAll('a,button,.lcard,.h-card').forEach(el => {
+  el.addEventListener('mouseenter', () => cur.classList.add('big'));
+  el.addEventListener('mouseleave', () => cur.classList.remove('big'));
+});
+
+/* ── GSAP ─────────────────────────────────────────── */
+if (typeof gsap !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  gsap.registerPlugin(ScrollTrigger);
+
+  /* Hero — staggered entrance */
+  gsap.set(['#h-tag','#h-head','#h-sub','#h-actions','#h-stats'], { opacity:0, y:28 });
+  gsap.set('#h-visual', { opacity:0, x:30 });
+
+  gsap.timeline({ delay: 0.15 })
+    .to('#h-tag',     { opacity:1, y:0, duration:.65, ease:'power3.out' })
+    .to('#h-head',    { opacity:1, y:0, duration:.75, ease:'power3.out' }, '-=.38')
+    .to('#h-sub',     { opacity:1, y:0, duration:.65, ease:'power3.out' }, '-=.45')
+    .to('#h-actions', { opacity:1, y:0, duration:.6,  ease:'power3.out' }, '-=.38')
+    .to('#h-stats',   { opacity:1, y:0, duration:.6,  ease:'power3.out' }, '-=.3')
+    .to('#h-visual',  { opacity:1, x:0, duration:.85, ease:'power3.out' }, '-=.65');
+
+  /* Stat counters */
+  document.querySelectorAll('[data-target]').forEach(el => {
+    const target = +el.dataset.target;
+    const suffix = el.dataset.suffix || '';
+    ScrollTrigger.create({
+      trigger: el, start: 'top 82%', once: true,
+      onEnter() {
+        gsap.to({ v: 0 }, {
+          v: target, duration: 1.8, ease: 'power2.out',
+          onUpdate() { el.textContent = Math.round(this.targets()[0].v) + suffix; }
+        });
+      }
+    });
+  });
+
+  /* Section reveals */
+  const fadeTargets = [
+    '.eyebrow', '.sec-title', '.sec-sub',
+    '.p-panel', '.c-form', '.c-note'
+  ];
+  fadeTargets.forEach(sel => {
+    document.querySelectorAll(sel).forEach(el => {
+      if (el.closest('#hero')) return;
+      gsap.from(el, {
+        opacity:0, y:24, duration:.75, ease:'power3.out',
+        scrollTrigger:{ trigger:el, start:'top 86%', once:true }
+      });
+    });
+  });
+
+  /* Learning cards — stagger */
+  gsap.from('.lcard', {
+    opacity:0, y:36, stagger:.1, duration:.7, ease:'power3.out',
+    scrollTrigger:{ trigger:'.l-cards', start:'top 80%', once:true }
+  });
+
+  /* Pathways tabs — slide in from left */
+  gsap.from('.ptab', {
+    opacity:0, x:-20, stagger:.08, duration:.65, ease:'power3.out',
+    scrollTrigger:{ trigger:'.p-tabs', start:'top 82%', once:true }
+  });
+}
+</script>
+</body>
+</html>
